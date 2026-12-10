@@ -52,12 +52,13 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 .hide{display:none!important}
 .link{word-break:break-all;color:var(--teal)}
 @media print{body{background:#fff;color:#000}.hero,.tabs,.no-print,.btn{display:none!important}.card{border:0;background:#fff;color:#000;padding:0}th{background:#eee;color:#000}td,th{border-color:#bbb;color:#000}.cmp div{background:#fff;border-color:#bbb}.cmp b{color:#000}.pill{border:1px solid #888;background:#fff;color:#000}}
+.stu{margin-bottom:28px;padding-bottom:18px;border-bottom:2px solid var(--line)}.stu h3{color:var(--orange);margin:0 0 8px}.stu h4{margin:16px 0 6px;color:var(--teal)}@media print{.stu{break-inside:avoid;border-color:#999}.stu h3,.stu h4{color:#000}}
 </style>
 </head>
 <body>
 <header class="hero"><div class="in">
 <img src="icon.png" alt="الاختبارات الإلكترونية">
-<h1>منصة نتائج الاختبارات<small>تفاعل نمط الإبحار ومستوى الخبرة السابقة في بيئة تعلم نقال</small></h1>
+<h1><span id="siteTitle">بيئة الاختبارات الإلكترونية</span><small id="siteSub">تفاعل نمط الإبحار ومستوى الخبرة السابقة في بيئة تعلم نقال</small></h1>
 <button class="btn alt hide" id="logout">تسجيل الخروج</button>
 </div></header>
 <main>
@@ -87,7 +88,7 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <div id="v-students" class="card hide">
 <h2>الطلاب</h2>
 <div class="row no-print"><input id="q" placeholder="بحث بالاسم أو اسم المستخدم"></div>
-<div class="wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الكلية</th><th>المستوى</th><th>الموديولات المفتوحة</th><th>الحالة</th><th class="no-print">إجراءات</th></tr></thead><tbody id="stBody"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>الاسم</th><th>اسم المستخدم</th><th>الكلية</th><th>المستوى</th><th>الموديولات المفتوحة</th><th>الحالة</th><th>الصلاحية</th><th class="no-print">إجراءات</th></tr></thead><tbody id="stBody"></tbody></table></div>
 </div>
 
 <div id="v-compare" class="card hide">
@@ -99,8 +100,21 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <div id="v-detail" class="card hide">
 <h2 id="dTitle">نتائج الطالب</h2>
 <div class="row no-print"><button class="btn" id="xlOne">تحميل Excel</button><button class="btn alt" id="pdfOne">حفظ PDF</button><button class="btn alt hide" id="backBtn">رجوع للطلاب</button></div>
-<div class="cmp" id="dCmp"></div>
-<div class="wrap"><table><thead><tr><th>عنوان الاختبار</th><th>النمط</th><th>النوع</th><th>الدرجة %</th><th>أفضل درجة %</th><th>الصحيح</th><th>المحاولات</th><th>النتيجة</th><th>آخر تحديث</th></tr></thead><tbody id="dBody"></tbody></table></div>
+<div id="dBody"></div>
+</div>
+
+<div id="v-report" class="card hide">
+<h2>تقرير الطلاب: أحدث درجة لكل اختبار</h2>
+<div class="row no-print"><button class="btn" id="xlRep">تحميل Excel</button><button class="btn alt" id="pdfRep">حفظ PDF</button></div>
+<div id="repBody"></div>
+</div>
+
+<div id="v-header" class="card hide">
+<h2>بيانات الهيدر</h2>
+<label>عنوان الموقع</label><input id="hdTitle">
+<label>العنوان الفرعي</label><input id="hdSub">
+<p><button class="btn warn" id="hdSave">حفظ التغييرات</button></p>
+<div id="hdMsg" class="msg"></div>
 </div>
 
 <div id="v-upload" class="card hide">
@@ -176,9 +190,12 @@ $("logout").onclick=()=>location.reload();
 async function start(u){
   me=u;$("authBox").classList.add("hide");$("app").classList.remove("hide");$("logout").classList.remove("hide");
   try{
-    if(u.admin){
+    if(u.admin||u.role==="assistant"){
       [users,results]=await Promise.all([api("users?select=*&order=id"),api("quiz_results?select=*&order=updated_at.desc")]);
-      tabs([["students","الطلاب"],["compare","المقارنة"],["upload","رابط التطبيق"]]);show("students");
+      me.staff=true;
+      tabs(u.admin?[["students","الطلاب"],["report","التقرير"],["compare","المقارنة"],["upload","رابط التطبيق"],["header","الهيدر"]]
+                  :[["report","التقرير"],["compare","المقارنة"],["header","الهيدر"]]);
+      show(u.admin?"students":"report");
     }else{
       users=[u];results=await api(`quiz_results?user_id=eq.${u.id}&select=*&order=updated_at.desc`);
       tabs([["detail","نتائجي"]]);openStudent(u.id);
@@ -191,9 +208,9 @@ function tabs(list){
     if(b.dataset.t==="detail")return openStudent(me.id);show(b.dataset.t)});
 }
 function show(k){
-  ["students","compare","detail","upload"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
+  ["students","report","compare","detail","upload","header"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
   $("mainTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===k||(k==="detail"&&b.dataset.t==="students"&&me.admin)));
-  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();
+  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();if(k==="report")renderReport();if(k==="header"){$("hdTitle").value=$("siteTitle").textContent;$("hdSub").value=$("siteSub").textContent}
 }
 
 /* ---------- students ---------- */
@@ -203,10 +220,13 @@ function renderStudents(){
   <tr><td>${esc(u.full_name)}</td><td>${esc(u.username)}</td><td>${esc(u.college)}</td><td>${esc(u.level)}</td>
   <td>${u.unlocked_modules}</td>
   <td><span class="pill ${u.active?"g":"r"}">${u.active?"نشط":"موقوف"}</span></td>
+  <td><span class="pill ${u.role==="assistant"?"o":"g"}">${u.role==="assistant"?"أدمن مساعد":"طالب"}</span></td>
   <td class="no-print"><button class="btn sm alt" data-v="${u.id}">النتائج</button>
-  <button class="btn sm ${u.active?"warn":""}" data-s="${u.id}">${u.active?"إيقاف":"تفعيل"}</button></td></tr>`).join("")||`<tr><td colspan="7">لا يوجد طلاب مطابقون للبحث</td></tr>`;
+  <button class="btn sm ${u.active?"warn":""}" data-s="${u.id}">${u.active?"إيقاف":"تفعيل"}</button>
+  <button class="btn sm alt" data-r="${u.id}">${u.role==="assistant"?"إلغاء المساعد":"جعله مساعداً"}</button></td></tr>`).join("")||`<tr><td colspan="8">لا يوجد طلاب مطابقون للبحث</td></tr>`;
   $("stBody").querySelectorAll("[data-v]").forEach(b=>b.onclick=()=>openStudent(+b.dataset.v));
   $("stBody").querySelectorAll("[data-s]").forEach(b=>b.onclick=()=>toggle(+b.dataset.s));
+  $("stBody").querySelectorAll("[data-r]").forEach(b=>b.onclick=()=>toggleRole(+b.dataset.r));
 }
 $("q").oninput=renderStudents;
 async function toggle(id){
@@ -215,6 +235,27 @@ async function toggle(id){
     u.active=!u.active;renderStudents()}catch(e){alert(e.message)}
 }
 
+async function toggleRole(id){
+  const u=users.find(x=>x.id===id),n=u.role==="assistant"?"student":"assistant";
+  try{await api(`users?id=eq.${id}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({role:n})});
+    u.role=n;renderStudents()}catch(e){alert(e.message)}
+}
+/* ---------- header settings ---------- */
+async function loadSettings(){
+  try{(await api("site_settings?select=*")).forEach(x=>{
+    if(x.key==="title")$("siteTitle").textContent=x.value;
+    if(x.key==="subtitle")$("siteSub").textContent=x.value});
+    document.title=$("siteTitle").textContent}catch(_){}
+}
+loadSettings();
+$("hdSave").onclick=async()=>{
+  const t=$("hdTitle").value.trim(),sb=$("hdSub").value.trim(),m=$("hdMsg");
+  if(!t){m.className="msg";return m.textContent="اكتب عنوان الموقع"}
+  const now=new Date().toISOString();
+  try{await api("site_settings?on_conflict=key",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},
+    body:JSON.stringify([{key:"title",value:t,updated_at:now},{key:"subtitle",value:sb,updated_at:now}])});
+    m.className="msg ok";m.textContent="تم حفظ الهيدر";loadSettings()}catch(e){m.className="msg";m.textContent=e.message}
+};
 /* ---------- stats ---------- */
 function stats(uid){
   const rs=results.filter(r=>r.user_id===uid),o={};
@@ -224,19 +265,28 @@ function stats(uid){
   }
   return {rs,o};
 }
-function openStudent(id){
-  current=users.find(u=>u.id===id);const {rs,o}=stats(id);
-  $("dTitle").textContent="نتائج الطالب: "+current.full_name;
-  $("backBtn").classList.toggle("hide",!me.admin);
-  $("dCmp").innerHTML=["lin","fb"].map(m=>`<div><strong>${modeName(m)}</strong><br>
-    القبلي: ${f(o[m].pre)} — البعدي: ${f(o[m].post)}<br>التحسن: <b>${o[m].pre==null||o[m].post==null?"—":(o[m].post-o[m].pre).toFixed(1)}</b></div>`).join("");
-  $("dBody").innerHTML=rs.map(r=>`<tr><td>${esc(r.quiz_title)}</td><td>${modeName(mode(r.quiz_title))}</td><td>${phaseName(phase(r.quiz_title))}</td>
-    <td>${r.score_percentage}</td><td>${r.best_percentage}</td><td>${r.correct_count}/${r.total_questions}</td><td>${r.attempts}</td>
-    <td><span class="pill ${r.passed?"g":"r"}">${r.passed?"اجتاز":"لم يجتز"}</span></td><td>${date(r.updated_at)}</td></tr>`).join("")
-    ||`<tr><td colspan="9">لم يؤدِّ هذا الطالب أي اختبار بعد</td></tr>`;
-  show("detail");
+function block(u){
+  const {rs,o}=stats(u.id);
+  const t=rs.map(r=>`<tr><td>${esc(r.quiz_title)}</td><td>${modeName(mode(r.quiz_title))}</td><td>${phaseName(phase(r.quiz_title))}</td>
+    <td><b>${(+r.score_percentage).toFixed(1)}%</b></td><td><span class="pill ${r.passed?"g":"r"}">${r.passed?"اجتاز":"لم يجتز"}</span></td></tr>`).join("")
+    ||`<tr><td colspan="5">لم يؤدِّ هذا الطالب أي اختبار بعد</td></tr>`;
+  const c=["lin","fb"].map(m=>`<tr><td>${modeName(m)}</td><td>${f(o[m].pre)}</td><td>${f(o[m].post)}</td><td>${diff(o[m].pre,o[m].post)}</td></tr>`).join("");
+  return `<section class="stu"><h3>${esc(u.full_name)}</h3>
+  <div class="wrap"><table><thead><tr><th>اسم الاختبار</th><th>النمط</th><th>النوع</th><th>أحدث درجة</th><th>النتيجة</th></tr></thead><tbody>${t}</tbody></table></div>
+  <h4>مقارنة القبلي والبعدي (حسب أحدث درجة)</h4>
+  <div class="wrap"><table><thead><tr><th>النمط</th><th>متوسط القبلي</th><th>متوسط البعدي</th><th>الفرق</th></tr></thead><tbody>${c}</tbody></table></div></section>`;
 }
-$("backBtn").onclick=()=>show("students");
+function openStudent(id){
+  current=users.find(u=>u.id===id);
+  $("dTitle").textContent="نتائج الطالب: "+current.full_name;
+  $("backBtn").classList.toggle("hide",!me.staff);
+  $("dBody").innerHTML=block(current);show("detail");
+}
+function renderReport(){
+  const l=users.filter(u=>results.some(r=>r.user_id===u.id));
+  $("repBody").innerHTML=l.map(block).join("")||"<p>لا توجد نتائج بعد</p>";
+}
+$("backBtn").onclick=()=>show(me.admin?"students":"report");
 
 function renderCompare(){
   const rows=users.filter(u=>results.some(r=>r.user_id===u.id)).map(u=>({u,o:stats(u.id).o}));
@@ -249,8 +299,8 @@ function renderCompare(){
 }
 
 /* ---------- export ---------- */
-function detailRows(rs){return rs.map(r=>({"عنوان الاختبار":r.quiz_title,"النمط":modeName(mode(r.quiz_title)),"النوع":phaseName(phase(r.quiz_title)),
-  "الدرجة %":+r.score_percentage,"أفضل درجة %":+r.best_percentage,"الصحيح":r.correct_count,"عدد الأسئلة":r.total_questions,"المحاولات":r.attempts,
+function detailRows(rs){return rs.map(r=>({"اسم الاختبار":r.quiz_title,"النمط":modeName(mode(r.quiz_title)),"النوع":phaseName(phase(r.quiz_title)),
+  "أحدث درجة %":+r.score_percentage,"الصحيح":r.correct_count,"عدد الأسئلة":r.total_questions,
   "النتيجة":r.passed?"اجتاز":"لم يجتز","آخر تحديث":date(r.updated_at)}))}
 function book(sheets,name){
   const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
@@ -259,14 +309,15 @@ function book(sheets,name){
 }
 $("xlOne").onclick=()=>{const {rs,o}=stats(current.id);
   book([["الاختبارات",detailRows(rs)],["المقارنة",["lin","fb"].map(m=>({"النمط":modeName(m),"القبلي %":o[m].pre,"البعدي %":o[m].post,"الفرق":o[m].pre==null||o[m].post==null?null:o[m].post-o[m].pre}))]],"نتائج-"+current.username)};
-$("xlAll").onclick=()=>{
+const expAll=()=>{
   const cmp=[],det=[];
   users.forEach(u=>{const {rs,o}=stats(u.id);if(!rs.length)return;
     cmp.push({"الطالب":u.full_name,"اسم المستخدم":u.username,"الكلية":u.college,"المستوى":u.level,
       "خطي قبلي":o.lin.pre,"خطي بعدي":o.lin.post,"فرق خطي":o.lin.pre==null||o.lin.post==null?null:o.lin.post-o.lin.pre,
       "تعليقات قبلي":o.fb.pre,"تعليقات بعدي":o.fb.post,"فرق تعليقات":o.fb.pre==null||o.fb.post==null?null:o.fb.post-o.fb.pre});
     detailRows(rs).forEach(d=>det.push({"الطالب":u.full_name,...d}))});
-  book([["المقارنة",cmp],["كل الاختبارات",det]],"مقارنة-كل-الطلاب")};
+  book([["المقارنة",cmp],["كل الاختبارات",det]],"تقرير-كل-الطلاب")};
+$("xlAll").onclick=expAll;$("xlRep").onclick=expAll;$("pdfRep").onclick=()=>window.print();
 $("pdfOne").onclick=()=>window.print();
 $("pdfAll").onclick=()=>window.print();
 
@@ -275,7 +326,7 @@ async function listFiles(){
   try{
     const a=await api("app_files?select=*&order=created_at.desc");
     $("fileBody").innerHTML=a.map(x=>`<tr><td>${esc(x.title)}</td><td>${esc(x.version)}</td><td>${date(x.created_at)}</td>
-      <td><a class="btn sm alt" href="${esc(x.url)}" target="_blank" rel="noopener">فتح</a>
+      <td><a class="btn sm" href="${esc(x.url)}" download rel="noopener">تحميل</a>
       <button class="btn sm alt" data-c="${esc(x.url)}">نسخ الرابط</button>
       <button class="btn sm warn" data-d="${x.id}">حذف</button></td></tr>`).join("")||`<tr><td colspan="4">لا توجد روابط محفوظة بعد</td></tr>`;
     $("fileBody").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.c);b.textContent="تم النسخ"});
