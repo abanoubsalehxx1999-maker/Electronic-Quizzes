@@ -52,7 +52,7 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 .hide{display:none!important}
 .link{word-break:break-all;color:var(--teal)}
 @media print{body{background:#fff;color:#000}.hero,.tabs,.no-print,.btn{display:none!important}.card{border:0;background:#fff;color:#000;padding:0}th{background:#eee;color:#000}td,th{border-color:#bbb;color:#000}.cmp div{background:#fff;border-color:#bbb}.cmp b{color:#000}.pill{border:1px solid #888;background:#fff;color:#000}}
-.stu{margin-bottom:28px;padding-bottom:18px;border-bottom:2px solid var(--line)}.stu h3{color:var(--orange);margin:0 0 8px}.stu h4{margin:16px 0 6px;color:var(--teal)}@media print{.stu{break-inside:avoid;border-color:#999}.stu h3,.stu h4{color:#000}}
+.editor{min-height:170px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:14px}.toolbar{display:flex;gap:7px;flex-wrap:wrap;margin:8px 0}.toolbar button{background:var(--panel2);color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px}.welcome-content{line-height:2}.download-item{background:var(--panel2);padding:14px;border:1px solid var(--line);border-radius:10px;margin:10px 0}.stu{margin-bottom:28px;padding-bottom:18px;border-bottom:2px solid var(--line)}.stu h3{color:var(--orange);margin:0 0 8px}.stu h4{margin:16px 0 6px;color:var(--teal)}@media print{.stu{break-inside:avoid;border-color:#999}.stu h3,.stu h4{color:#000}}
 </style>
 </head>
 <body>
@@ -85,6 +85,8 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <section id="app" class="hide">
 <div class="tabs no-print" id="mainTabs"></div>
 
+<div id="v-welcome" class="card hide"><h2>مرحباً بك</h2><div id="studentWelcomeText" class="welcome-content"></div><p><button class="btn" id="welcomeContinue">متابعة إلى تحميل التطبيق</button></p></div>
+<div id="v-student-downloads" class="card hide"><h2>تحميل التطبيقات</h2><div id="studentFiles"></div><p id="studentResultsLink" class="hide"><button class="btn" id="goResults">الانتقال إلى نتائجي</button></p></div>
 <div id="v-students" class="card hide">
 <h2>الطلاب</h2>
 <div class="row no-print"><input id="q" placeholder="بحث بالاسم أو اسم المستخدم"></div>
@@ -192,15 +194,15 @@ $("logout").onclick=()=>location.reload();
 async function start(u){
   me=u;$("authBox").classList.add("hide");$("app").classList.remove("hide");$("logout").classList.remove("hide");
   try{
+    await loadSettings();
     if(u.admin||u.role==="assistant"){
-      [users,results]=await Promise.all([api("users?select=*&order=id"),api("quiz_results?select=*&order=updated_at.desc")]);
-      me.staff=true;
-      tabs(u.admin?[["students","الطلاب"],["report","التقرير"],["compare","المقارنة"],["upload","رابط التطبيق"],["header","الهيدر"]]
-                  :[["report","التقرير"],["compare","المقارنة"],["header","الهيدر"]]);
+      [users,results]=await Promise.all([api("users?select=*&order=id"),api("quiz_results?select=*&order=updated_at.desc")]);me.staff=true;
+      tabs(u.admin?[["students","الطلاب"],["report","التقرير"],["compare","المقارنة"],["upload","رابط التطبيق"],["header","الهيدر والترحيب"]]:[["report","التقرير"],["compare","المقارنة"],["header","الهيدر والترحيب"]]);
       show(u.admin?"students":"report");
     }else{
-      users=[u];results=await api(`quiz_results?user_id=eq.${u.id}&select=*&order=updated_at.desc`);
-      tabs([["detail","نتائجي"]]);openStudent(u.id);
+      users=[u];await loadStudentControls();
+      tabs([["welcome","الترحيب"],["student-downloads","تحميل التطبيق"],...(gradesAreVisible?[["detail","نتائجي"]]:[])]);
+      show("welcome");await renderStudentWelcome();
     }
   }catch(e){alert(e.message)}
 }
@@ -210,9 +212,9 @@ function tabs(list){
     if(b.dataset.t==="detail")return openStudent(me.id);show(b.dataset.t)});
 }
 function show(k){
-  ["students","report","compare","detail","upload","header"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
+  ["students","report","compare","detail","upload","header","welcome","student-downloads"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
   $("mainTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===k||(k==="detail"&&b.dataset.t==="students"&&me.admin)));
-  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();if(k==="report")renderReport();if(k==="header"){$("hdTitle").value=$("siteTitle").textContent;$("hdSub").value=$("siteSub").textContent}
+  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();if(k==="report")renderReport();if(k==="header"){$("hdTitle").value=$("siteTitle").textContent;$("hdSub").value=$("siteSub").textContent;loadWelcomeEditor();loadGradeControl()}if(k==="student-downloads")renderStudentFiles();if(k==="detail"&&!me.staff&&!gradesAreVisible)show("student-downloads");
 }
 
 /* ---------- students ---------- */
@@ -242,6 +244,15 @@ async function toggleRole(id){
   try{await api(`users?id=eq.${id}`,{method:"PATCH",headers:{Prefer:"return=minimal"},body:JSON.stringify({role:n})});
     u.role=n;renderStudents()}catch(e){alert(e.message)}
 }
+let gradesAreVisible=false;
+const defaultWelcome="<h2>أهلاً بك في منصة الاختبارات الإلكترونية</h2><p>يسعدنا انضمامك إلينا. نتمنى لك تجربة تعليمية موفقة.</p>";
+function safeWelcome(h){const d=new DOMParser().parseFromString(String(h||""),"text/html"),tags=["P","BR","B","STRONG","I","EM","U","H1","H2","H3","UL","OL","LI","SPAN","DIV"];const w=n=>[...n.childNodes].forEach(x=>{if(x.nodeType===1){if(!tags.includes(x.tagName)){x.replaceWith(...x.childNodes);return}[...x.attributes].forEach(a=>{if(a.name!=="style"||!/^(color|font-size|text-align)\\s*:/.test(a.value))x.removeAttribute(a.name)});w(x)}else if(x.nodeType!==3)x.remove()});w(d.body);return d.body.innerHTML}
+async function getSetting(k,d=""){const r=await api("site_settings?key=eq."+encodeURIComponent(k)+"&select=value&limit=1");return r.length?r[0].value:d}
+async function putSetting(k,v){await api("site_settings?on_conflict=key",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify({key:k,value:v,updated_at:new Date().toISOString()})})}
+async function loadStudentControls(){gradesAreVisible=(await getSetting("grades_visible","false"))==="true";results=gradesAreVisible?await api(`quiz_results?user_id=eq.${me.id}&select=*&order=updated_at.desc`):[]}
+async function renderStudentWelcome(){$("studentWelcomeText").innerHTML=safeWelcome(await getSetting("welcome_html",defaultWelcome))}
+async function renderStudentFiles(){try{const a=await api("app_files?select=*&order=created_at.desc");$("studentFiles").innerHTML=a.map(x=>`<div class="download-item"><b>${esc(x.title)}</b> — الإصدار ${esc(x.version||"—")} <a class="btn" href="${esc(x.url)}" target="_blank" rel="noopener">تحميل التطبيق</a></div>`).join("")||"<p>لا توجد تطبيقات متاحة حالياً.</p>"}catch(e){$("studentFiles").textContent=e.message}$("studentResultsLink").classList.toggle("hide",!gradesAreVisible)}
+$("welcomeContinue").onclick=()=>show("student-downloads");$("goResults").onclick=()=>openStudent(me.id);
 /* ---------- header settings ---------- */
 async function loadSettings(){
   try{(await api("site_settings?select=*")).forEach(x=>{
@@ -258,6 +269,13 @@ $("hdSave").onclick=async()=>{
     body:JSON.stringify([{key:"title",value:t,updated_at:now},{key:"subtitle",value:sb,updated_at:now}])});
     m.className="msg ok";m.textContent="تم حفظ الهيدر";loadSettings()}catch(e){m.className="msg";m.textContent=e.message}
 };
+async function loadWelcomeEditor(){$("welcomeEditor").innerHTML=safeWelcome(await getSetting("welcome_html",defaultWelcome))}
+$("welcomeToolbar").querySelectorAll("[data-cmd]").forEach(b=>b.onclick=()=>{$("welcomeEditor").focus();document.execCommand(b.dataset.cmd,false,null)});
+$("welcomeColor").onclick=()=>{const c=prompt("لون بصيغة #00d2c2");if(c&&/^#[0-9a-f]{6}$/i.test(c))document.execCommand("foreColor",false,c)};
+$("welcomeSize").onclick=()=>{const z=prompt("حجم الخط بالبكسل","20");if(z&&/^[8-9]|[1-9][0-9]$/.test(z)){document.execCommand("fontSize",false,"7");$("welcomeEditor").querySelectorAll("font[size='7']").forEach(x=>{x.removeAttribute("size");x.style.fontSize=z+"px"})}};
+$("welcomeSave").onclick=async()=>{const m=$("welcomeMsg");try{await putSetting("welcome_html",safeWelcome($("welcomeEditor").innerHTML));m.className="msg ok";m.textContent="تم حفظ شاشة الترحيب"}catch(e){m.textContent=e.message}};
+async function loadGradeControl(){$("gradeControl").classList.toggle("hide",!me.admin);if(me.admin)$("gradesVisible").checked=(await getSetting("grades_visible","false"))==="true"}
+$("gradesSave").onclick=async()=>{const m=$("gradesMsg");try{await putSetting("grades_visible",$("gradesVisible").checked?"true":"false");m.className="msg ok";m.textContent="تم حفظ إعدادات الدرجات"}catch(e){m.textContent=e.message}};
 /* ---------- stats ---------- */
 function stats(uid){
   const rs=results.filter(r=>r.user_id===uid),o={};
@@ -279,6 +297,7 @@ function block(u){
   <div class="wrap"><table><thead><tr><th>النمط</th><th>متوسط القبلي</th><th>متوسط البعدي</th><th>الفرق</th></tr></thead><tbody>${c}</tbody></table></div></section>`;
 }
 function openStudent(id){
+  if(!me.staff&&!gradesAreVisible){show("student-downloads");return}
   current=users.find(u=>u.id===id);
   $("dTitle").textContent="نتائج الطالب: "+current.full_name;
   $("backBtn").classList.toggle("hide",!me.staff);
