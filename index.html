@@ -288,12 +288,26 @@ $("hdSave").onclick=async()=>{
     body:JSON.stringify([{key:"title",value:t,updated_at:now},{key:"subtitle",value:sb,updated_at:now}])});
     m.className="msg ok";m.textContent="تم حفظ الهيدر";loadSettings()}catch(e){m.className="msg";m.textContent=e.message}
 };
-async function loadWelcomeEditor(){$("welcomeEditor").innerHTML=safeWelcome(await getSetting("welcome_html",defaultWelcome))}
-if($("welcomeToolbar")&&$("welcomeEditor"))$("welcomeToolbar").querySelectorAll("[data-cmd]").forEach(b=>b.onclick=()=>{$("welcomeEditor").focus();document.execCommand(b.dataset.cmd,false,null)});
-if($("welcomeColor"))$("welcomeColor").onclick=()=>{const c=prompt("لون بصيغة #00d2c2");if(c&&/^#[0-9a-f]{6}$/i.test(c))document.execCommand("foreColor",false,c)};
-if($("welcomeSize")&&$("welcomeEditor"))$("welcomeSize").onclick=()=>{const z=prompt("حجم الخط بالبكسل","20");if(z&&/^[8-9]|[1-9][0-9]$/.test(z)){document.execCommand("fontSize",false,"7");$("welcomeEditor").querySelectorAll("font[size='7']").forEach(x=>{x.removeAttribute("size");x.style.fontSize=z+"px"})}};
+async function loadWelcomeEditor(){
+  const editor=$("welcomeEditor");
+  if(!editor)return;
+  try{editor.innerHTML=safeWelcome(await getSetting("welcome_html",defaultWelcome))}
+  catch(e){const msg=$("welcomeMsg");if(msg)msg.textContent=e.message}
+}
+const welcomeToolbar=$("welcomeToolbar"), welcomeEditor=$("welcomeEditor");
+if(welcomeToolbar&&welcomeEditor)welcomeToolbar.querySelectorAll("[data-cmd]").forEach(b=>b.onclick=()=>{welcomeEditor.focus();document.execCommand(b.dataset.cmd,false,null)});
+if($("welcomeColor")&&$("welcomeEditor"))$("welcomeColor").onclick=()=>{const c=prompt("لون بصيغة #00d2c2");if(c&&/^#[0-9a-f]{6}$/i.test(c)){ $("welcomeEditor").focus();document.execCommand("foreColor",false,c)}};
+if($("welcomeSize")&&$("welcomeEditor"))$("welcomeSize").onclick=()=>{const z=prompt("حجم الخط بالبكسل","20");if(z&&/^(?:[8-9]|[1-9][0-9])$/.test(z)){$("welcomeEditor").focus();document.execCommand("fontSize",false,"7");$("welcomeEditor").querySelectorAll("font[size='7']").forEach(x=>{x.removeAttribute("size");x.style.fontSize=z+"px"})}};
 if($("welcomeSave")&&$("welcomeEditor"))$("welcomeSave").onclick=async()=>{const m=$("welcomeMsg");try{await putSetting("welcome_html",safeWelcome($("welcomeEditor").innerHTML));m.className="msg ok";m.textContent="تم حفظ شاشة الترحيب"}catch(e){m.textContent=e.message}};
-async function loadGradeControl(){$("gradeControl").classList.toggle("hide",!me.admin);if(me.admin)$("gradesVisible").checked=(await getSetting("grades_visible","false"))==="true"}
+async function loadGradeControl(){
+  const control=$("gradeControl"), checkbox=$("gradesVisible");
+  if(!control)return;
+  control.classList.toggle("hide",!me?.admin);
+  if(me?.admin&&checkbox){
+    try{checkbox.checked=(await getSetting("grades_visible","false"))==="true"}
+    catch(e){const msg=$("gradesMsg");if(msg)msg.textContent=e.message}
+  }
+}
 if($("gradesSave")&&$("gradesVisible"))$("gradesSave").onclick=async()=>{const m=$("gradesMsg");try{await putSetting("grades_visible",$("gradesVisible").checked?"true":"false");m.className="msg ok";m.textContent="تم حفظ إعدادات الدرجات"}catch(e){m.textContent=e.message}};
 /* ---------- stats ---------- */
 function stats(uid){
