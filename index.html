@@ -96,7 +96,7 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <div id="v-compare" class="card hide">
 <h2>مقارنة القبلي والبعدي لكل الطلاب</h2>
 <div class="row no-print"><button class="btn" id="xlAll">تحميل Excel</button><button class="btn alt" id="pdfAll">حفظ PDF</button></div>
-<div class="wrap"><table><thead><tr><th rowspan="2">الطالب</th><th colspan="3">النمط الخطي</th><th colspan="3">نمط التعليقات</th></tr><tr><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>قبلي</th><th>بعدي</th><th>الفرق</th></tr></thead><tbody id="cmpBody"></tbody><tfoot id="cmpFoot"></tfoot></table></div>
+<div class="wrap"><table><thead><tr><th rowspan="2">الطالب</th><th colspan="3">نمط التوجيه المباشر</th><th colspan="3">نمط التعليقات</th></tr><tr><th>قبلي</th><th>بعدي</th><th>الفرق</th><th>قبلي</th><th>بعدي</th><th>الفرق</th></tr></thead><tbody id="cmpBody"></tbody><tfoot id="cmpFoot"></tfoot></table></div>
 </div>
 
 <div id="v-detail" class="card hide">
@@ -141,12 +141,12 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <div id="v-upload" class="card hide">
 <h2>رابط تحميل التطبيق (GitHub Releases)</h2>
 <div class="download-item"><b>روابط دخول الطلاب (كل رابط يعرض تطبيق مجموعته فقط)</b>
-<p>النمط الخطي:<br><span class="link" id="linkLin" dir="ltr"></span> <button class="btn sm alt" data-cp="linkLin">نسخ</button></p>
+<p>نمط التوجيه المباشر:<br><span class="link" id="linkLin" dir="ltr"></span> <button class="btn sm alt" data-cp="linkLin">نسخ</button></p>
 <p>نمط التعليقات:<br><span class="link" id="linkFb" dir="ltr"></span> <button class="btn sm alt" data-cp="linkFb">نسخ</button></p></div>
-<label>اسم الإصدار</label><input id="lkTitle" placeholder="التطبيق الخطي - الإصدار 1">
+<label>اسم الإصدار</label><input id="lkTitle" placeholder="تطبيق نمط التوجيه المباشر - الإصدار 1">
 <label>رقم الإصدار</label><input id="lkVer" placeholder="1.0">
 <label>رابط التحميل المباشر</label><input id="lkUrl" dir="ltr" placeholder="https://github.com/USER/REPO/releases/download/v1.0/app.apk">
-<label>المجموعة</label><select id="lkKind"><option value="lin">النمط الخطي</option><option value="fb">نمط التعليقات</option></select>
+<label>المجموعة</label><select id="lkKind"><option value="lin">نمط التوجيه المباشر</option><option value="fb">نمط التعليقات</option></select>
 <p><button class="btn warn" id="lkBtn">حفظ الرابط</button></p>
 <div id="upMsg" class="msg"></div>
 <h2 style="margin-top:22px">الروابط المحفوظة</h2>
@@ -164,13 +164,13 @@ const $=id=>document.getElementById(id);
 let me=null, users=[], results=[], current=null;
 const TYPE=new URLSearchParams(location.search).get("type");
 const KIND=TYPE==="comments"?"fb":TYPE==="linear"?"lin":null;
-const KIND_NAME={lin:"النمط الخطي",fb:"نمط التعليقات"};
+const KIND_NAME={lin:"نمط التوجيه المباشر",fb:"نمط التعليقات"};
 if(KIND){const b=document.createElement("span");b.className="pill o";b.style.marginInlineStart="10px";b.textContent=KIND_NAME[KIND];$("siteTitle").after(b)}
 
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const mode=t=>t.includes("نمط التعليقات")?"fb":"lin";
 const phase=t=>t.includes("القبلي")?"pre":t.includes("البعدي")?"post":"other";
-const modeName=m=>m==="fb"?"نمط التعليقات":"النمط الخطي";
+const modeName=m=>m==="fb"?"نمط التعليقات":"نمط التوجيه المباشر";
 const phaseName=p=>p==="pre"?"قبلي":p==="post"?"بعدي":"آخر";
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const f=v=>v==null?"—":v.toFixed(1)+"%";
@@ -375,7 +375,7 @@ const expAll=()=>{
   const cmp=[],det=[];
   users.forEach(u=>{const {rs,o}=stats(u.id);if(!rs.length)return;
     cmp.push({"الطالب":u.full_name,"اسم المستخدم":u.username,"الكلية":u.college,"المستوى":u.level,
-      "خطي قبلي":o.lin.pre,"خطي بعدي":o.lin.post,"فرق خطي":o.lin.pre==null||o.lin.post==null?null:o.lin.post-o.lin.pre,
+      "التوجيه المباشر قبلي":o.lin.pre,"التوجيه المباشر بعدي":o.lin.post,"فرق التوجيه المباشر":o.lin.pre==null||o.lin.post==null?null:o.lin.post-o.lin.pre,
       "تعليقات قبلي":o.fb.pre,"تعليقات بعدي":o.fb.post,"فرق تعليقات":o.fb.pre==null||o.fb.post==null?null:o.fb.post-o.fb.pre});
     detailRows(rs).forEach(d=>det.push({"الطالب":u.full_name,...d}))});
   book([["المقارنة",cmp],["كل الاختبارات",det]],"تقرير-كل-الطلاب")};
@@ -390,7 +390,7 @@ async function listFiles(){
     $("fileBody").innerHTML=a.map(x=>`<tr><td>${esc(x.title)}</td><td><span class="pill ${x.kind?"g":"r"}">${x.kind?KIND_NAME[x.kind]:"غير مصنف"}</span></td><td>${esc(x.version)}</td><td>${date(x.created_at)}</td>
       <td><a class="btn sm" href="${esc(x.url)}" download rel="noopener">تحميل</a>
       <button class="btn sm alt" data-c="${esc(x.url)}">نسخ الرابط</button>
-      <button class="btn sm alt" data-k="lin|${x.id}">خطي</button><button class="btn sm alt" data-k="fb|${x.id}">تعليقات</button>
+      <button class="btn sm alt" data-k="lin|${x.id}">التوجيه المباشر</button><button class="btn sm alt" data-k="fb|${x.id}">تعليقات</button>
       <button class="btn sm warn" data-d="${x.id}">حذف</button></td></tr>`).join("")||`<tr><td colspan="5">لا توجد روابط محفوظة بعد</td></tr>`;
     $("fileBody").querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{navigator.clipboard.writeText(b.dataset.c);b.textContent="تم النسخ"});
     $("fileBody").querySelectorAll("[data-k]").forEach(b=>b.onclick=async()=>{
