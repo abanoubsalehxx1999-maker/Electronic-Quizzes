@@ -111,6 +111,15 @@ th{color:var(--muted);font-weight:600;background:var(--panel2)}
 <div id="repBody"></div>
 </div>
 
+<div id="v-maxes" class="card hide">
+<h2>الدرجات النهائية للاختبارات</h2>
+<p style="color:var(--muted)">حدّد الدرجة العظمى لكل اختبار. الافتراضي: الاختبار التحصيلي 159، وباقي الاختبارات 10.</p>
+<div class="wrap"><table><thead><tr><th>اسم الاختبار</th><th>النمط</th><th>الدرجة العظمى</th></tr></thead><tbody id="maxBody"></tbody></table></div>
+<div class="row" style="margin-top:14px"><input id="mxNew" placeholder="إضافة اختبار لم يُحل بعد (اكتب عنوانه بالضبط)"><input id="mxNewVal" type="number" min="1" value="10" style="max-width:110px"><button class="btn alt" id="mxAdd">إضافة</button></div>
+<p><button class="btn warn" id="mxSave">حفظ الدرجات</button></p>
+<div id="mxMsg" class="msg"></div>
+</div>
+
 <div id="v-header" class="card hide">
 <h2>بيانات الهيدر</h2>
 <label>عنوان الموقع</label><input id="hdTitle">
@@ -172,6 +181,13 @@ const mode=t=>t.includes("نمط التعليقات")?"fb":"lin";
 const phase=t=>t.includes("القبلي")?"pre":t.includes("البعدي")?"post":"other";
 const modeName=m=>m==="fb"?"نمط التعليقات":"نمط التوجيه المباشر";
 const phaseName=p=>p==="pre"?"قبلي":p==="post"?"بعدي":"آخر";
+/* الدرجة العظمى: التحصيلي (قبلي وبعدي) من 159 وباقي الاختبارات من 10، ويستطيع المدير تغييرها لكل اختبار */
+const maxMap={};
+const defMax=t=>t.includes("التحصيلي")?159:10;
+const maxScore=t=>maxMap[t]??defMax(t);
+const num=v=>{const n=Math.round(v*10)/10;return Number.isInteger(n)?String(n):n.toFixed(1)};
+const degree=r=>{const m=maxScore(r.quiz_title);
+  return r.total_questions===m?+r.correct_count:(+r.score_percentage)/100*m};
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
 const f=v=>v==null?"—":v.toFixed(1)+"%";
 const diff=(a,b)=>a==null||b==null?'<span>—</span>':`<span class="${b-a>=0?"up":"down"}">${b-a>=0?"+":""}${(b-a).toFixed(1)}</span>`;
@@ -221,10 +237,10 @@ $("logout").onclick=()=>location.reload();
 async function start(u){
   me=u;$("authBox").classList.add("hide");$("app").classList.remove("hide");$("logout").classList.remove("hide");
   try{
-    await loadSettings();
+    await loadSettings();await loadMaxes();
     if(u.admin||u.role==="assistant"){
       [users,results]=await Promise.all([api("users?select=*&order=id"),api("quiz_results?select=*&order=updated_at.desc")]);me.staff=true;
-      tabs(u.admin?[["students","الطلاب"],["report","التقرير"],["compare","المقارنة"],["upload","رابط التطبيق"],["header","الهيدر والترحيب"]]:[["report","التقرير"],["compare","المقارنة"],["header","الهيدر والترحيب"]]);
+      tabs(u.admin?[["students","الطلاب"],["report","التقرير"],["maxes","درجات الاختبارات"],["compare","المقارنة"],["upload","رابط التطبيق"],["header","الهيدر والترحيب"]]:[["report","التقرير"],["compare","المقارنة"],["header","الهيدر والترحيب"]]);
       show(u.admin?"students":"report");
     }else{
       users=[u];await loadStudentControls();
@@ -239,9 +255,9 @@ function tabs(list){
     if(b.dataset.t==="detail")return openStudent(me.id);show(b.dataset.t)});
 }
 function show(k){
-  ["students","report","compare","detail","upload","header","welcome","student-downloads"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
+  ["students","report","compare","detail","upload","maxes","header","welcome","student-downloads"].forEach(x=>$("v-"+x).classList.toggle("hide",x!==k));
   $("mainTabs").querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.t===k||(k==="detail"&&b.dataset.t==="students"&&me.admin)));
-  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();if(k==="report")renderReport();if(k==="header"){$("hdTitle").value=$("siteTitle").textContent;$("hdSub").value=$("siteSub").textContent;loadWelcomeEditor();loadGradeControl()}if(k==="student-downloads")renderStudentFiles();if(k==="detail"&&!me.staff&&!gradesAreVisible)show("student-downloads");
+  if(k==="students")renderStudents();if(k==="compare")renderCompare();if(k==="upload")listFiles();if(k==="maxes")renderMaxes();if(k==="report")renderReport();if(k==="header"){$("hdTitle").value=$("siteTitle").textContent;$("hdSub").value=$("siteSub").textContent;loadWelcomeEditor();loadGradeControl()}if(k==="student-downloads")renderStudentFiles();if(k==="detail"&&!me.staff&&!gradesAreVisible)show("student-downloads");
 }
 
 /* ---------- students ---------- */
@@ -317,6 +333,29 @@ async function loadGradeControl(){
   }
 }
 if($("gradesSave")&&$("gradesVisible"))$("gradesSave").onclick=async()=>{const m=$("gradesMsg");try{await putSetting("grades_visible",$("gradesVisible").checked?"true":"false");m.className="msg ok";m.textContent="تم حفظ إعدادات الدرجات"}catch(e){m.textContent=e.message}};
+/* ---------- max scores ---------- */
+async function loadMaxes(){
+  try{(await api("quiz_max_scores?select=*")).forEach(x=>maxMap[x.quiz_title]=+x.max_score)}catch(_){}
+}
+let extraTitles=[];
+function renderMaxes(){
+  const titles=[...new Set([...results.map(r=>r.quiz_title),...Object.keys(maxMap),...extraTitles])].sort();
+  $("maxBody").innerHTML=titles.map(t=>`<tr><td>${esc(t)}</td><td>${modeName(mode(t))}</td>
+    <td><input type="number" min="1" step="any" class="mxIn" data-t="${esc(t)}" value="${maxScore(t)}" style="max-width:110px"></td></tr>`).join("")
+    ||`<tr><td colspan="3">لا توجد اختبارات بعد</td></tr>`;
+}
+$("mxAdd").onclick=()=>{
+  const t=$("mxNew").value.trim(),v=+$("mxNewVal").value;
+  if(!t||!(v>0))return;maxMap[t]=v;extraTitles.push(t);$("mxNew").value="";renderMaxes();
+};
+$("mxSave").onclick=async()=>{
+  const m=$("mxMsg"),now=new Date().toISOString(),rows=[];
+  document.querySelectorAll(".mxIn").forEach(i=>{const v=+i.value;if(v>0)rows.push({quiz_title:i.dataset.t,max_score:v,updated_at:now})});
+  if(!rows.length){m.className="msg";return m.textContent="لا توجد درجات للحفظ"}
+  try{await api("quiz_max_scores?on_conflict=quiz_title",{method:"POST",headers:{Prefer:"resolution=merge-duplicates,return=minimal"},body:JSON.stringify(rows)});
+    rows.forEach(r=>maxMap[r.quiz_title]=r.max_score);m.className="msg ok";m.textContent="تم حفظ الدرجات"}
+  catch(e){m.className="msg";m.textContent=e.message}
+};
 /* ---------- stats ---------- */
 function stats(uid){
   const rs=results.filter(r=>r.user_id===uid),o={};
@@ -329,12 +368,12 @@ function stats(uid){
 function block(u){
   const {rs,o}=stats(u.id);
   const t=rs.map(r=>`<tr><td>${esc(r.quiz_title)}</td><td>${modeName(mode(r.quiz_title))}</td><td>${phaseName(phase(r.quiz_title))}</td>
-    <td><b>${(+r.score_percentage).toFixed(1)}%</b></td><td><span class="pill ${r.passed?"g":"r"}">${r.passed?"اجتاز":"لم يجتز"}</span></td></tr>`).join("")
-    ||`<tr><td colspan="5">لم يؤدِّ هذا الطالب أي اختبار بعد</td></tr>`;
+    <td><b>${num(degree(r))} / ${maxScore(r.quiz_title)}</b></td><td>${(+r.score_percentage).toFixed(1)}%</td><td><span class="pill ${r.passed?"g":"r"}">${r.passed?"اجتاز":"لم يجتز"}</span></td></tr>`).join("")
+    ||`<tr><td colspan="6">لم يؤدِّ هذا الطالب أي اختبار بعد</td></tr>`;
   const c=["lin","fb"].map(m=>`<tr><td>${modeName(m)}</td><td>${f(o[m].pre)}</td><td>${f(o[m].post)}</td><td>${diff(o[m].pre,o[m].post)}</td></tr>`).join("");
   return `<section class="stu"><h3>${esc(u.full_name)}</h3>
-  <div class="wrap"><table><thead><tr><th>اسم الاختبار</th><th>النمط</th><th>النوع</th><th>أحدث درجة</th><th>النتيجة</th></tr></thead><tbody>${t}</tbody></table></div>
-  <h4>مقارنة القبلي والبعدي (حسب أحدث درجة)</h4>
+  <div class="wrap"><table><thead><tr><th>اسم الاختبار</th><th>النمط</th><th>النوع</th><th>أحدث درجة</th><th>النسبة</th><th>النتيجة</th></tr></thead><tbody>${t}</tbody></table></div>
+  <h4>مقارنة القبلي والبعدي (بالنسبة المئوية حسب أحدث درجة)</h4>
   <div class="wrap"><table><thead><tr><th>النمط</th><th>متوسط القبلي</th><th>متوسط البعدي</th><th>الفرق</th></tr></thead><tbody>${c}</tbody></table></div></section>`;
 }
 function openStudent(id){
@@ -362,7 +401,7 @@ function renderCompare(){
 
 /* ---------- export ---------- */
 function detailRows(rs){return rs.map(r=>({"اسم الاختبار":r.quiz_title,"النمط":modeName(mode(r.quiz_title)),"النوع":phaseName(phase(r.quiz_title)),
-  "أحدث درجة %":+r.score_percentage,"الصحيح":r.correct_count,"عدد الأسئلة":r.total_questions,
+  "أحدث درجة":+num(degree(r)),"الدرجة العظمى":maxScore(r.quiz_title),"النسبة %":+r.score_percentage,"الصحيح":r.correct_count,"عدد الأسئلة":r.total_questions,
   "النتيجة":r.passed?"اجتاز":"لم يجتز","آخر تحديث":date(r.updated_at)}))}
 function book(sheets,name){
   const wb=XLSX.utils.book_new();wb.Workbook={Views:[{RTL:true}]};
