@@ -185,7 +185,7 @@ const phaseName=p=>p==="pre"?"قبلي":p==="post"?"بعدي":"آخر";
 const maxMap={};
 const defMax=t=>t.includes("التحصيلي")?159:10;
 const maxScore=t=>maxMap[t]??defMax(t);
-const num=v=>{const n=Math.round(v*10)/10;return Number.isInteger(n)?String(n):n.toFixed(1)};
+const num=v=>String(Math.round(v));
 const degree=r=>{const m=maxScore(r.quiz_title);
   return r.total_questions===m?+r.correct_count:(+r.score_percentage)/100*m};
 const avg=a=>a.length?a.reduce((s,x)=>s+x,0)/a.length:null;
